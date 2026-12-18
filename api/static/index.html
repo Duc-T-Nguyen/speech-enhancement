@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Speech Enhancement Studio</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #121826;
+      --surface-2: #182133;
+      --border: #253149;
+      --border-hover: #3b4f73;
+      --text: #eef2f9;
+      --muted: #8fa1be;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --accent-glow: rgba(56, 189, 248, 0.18);
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      background: radial-gradient(circle at 15% 10%, #14213d 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+      padding: 28px 18px 56px;
+    }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .brand h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand h1 .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--accent-2);
+      box-shadow: 0 0 12px var(--accent-2);
+      display: inline-block;
+    }
+
+    .brand p {
+      color: var(--muted);
+      font-size: 0.94rem;
+      margin-top: 4px;
+    }
+
+    .status-pill {
+      font-size: 0.8rem;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .status-pill strong { color: var(--accent-2); font-weight: 600; }
+
+    .card {
+      background: rgba(18, 24, 38, 0.9);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      margin-bottom: 18px;
+      backdrop-filter: blur(8px);
+    }
+
+    .section-title {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Upload & Drop Zone */
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 30px 20px;
+      text-align: center;
+      transition: all 0.18s ease;
+      cursor: pointer;
+      background: rgba(24, 33, 51, 0.45);
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.07);
+      box-shadow: 0 0 0 4px var(--accent-glow);
+    }
+
+    .dropzone-icon {
+      font-size: 2rem;
+      margin-bottom: 8px;
+      opacity: 0.9;
+    }
+
+    .dropzone h2 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .dropzone p {
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .format-badges {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .upload-actions {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 9px;
+      padding: 10px 18px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      text-decoration: none;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--border-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: transparent;
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(37, 99, 235, 0.35);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.1);
+    }
+
+    .btn-success {
+      background: linear-gradient(135deg, #16a34a, #059669);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fecaca;
+    }
+
+    .selected-file {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .selected-file.visible { display: flex; }
+
+    .file-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .file-name {
+      font-weight: 600;
+      font-size: 0.92rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 460px;
+    }
+
+    .file-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    /* Strategy Grid */
+    .strategy-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 12px;
+    }
+
+    .strategy-card {
+      text-align: left;
+      background: var(--surface-2);
+      border: 1.5px solid var(--border);
+      border-radius: 11px;
+      padding: 14px 15px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      color: var(--text);
+    }
+
+    .strategy-card:hover {
+      border-color: var(--border-hover);
+      background: #1d283d;
+    }
+
+    .strategy-card.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.09);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .strategy-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .strategy-name {
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+
+    .strategy-badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      white-space: nowrap;
+    }
+
+    .strategy-desc {
+      font-size: 0.82rem;
+      color: var(--muted);
+      line-height: 1.42;
+    }
+
+    /* Action Bar & Progress */
+    .run-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .progress-wrap {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      color: #7dd3fc;
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+
+    .progress-wrap.visible { display: inline-flex; }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2.5px solid rgba(125, 211, 252, 0.25);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-banner {
+      display: none;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+      font-size: 0.88rem;
+    }
+
+    .error-banner.visible { display: block; }
+
+    /* Comparison Results */
+    #resultsCard { display: none; }
+    #resultsCard.visible { display: block; }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .stat-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 13px;
+    }
+
+    .stat-label {
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .stat-val {
+      font-size: 1.02rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .ab-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+
+    .ab-switch {
+      display: inline-flex;
+      background: var(--bg);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .ab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .ab-btn.active-orig {
+      background: rgba(245, 158, 11, 0.22);
+      color: #fcd34d;
+    }
+
+    .ab-btn.active-clean {
+      background: rgba(34, 197, 94, 0.22);
+      color: #86efac;
+    }
+
+    .players-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+    }
+
+    .track-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 14px;
+    }
+
+    .track-box.cleaned {
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+
+    .track-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .tag-orig { color: #fcd34d; }
+    .tag-clean { color: #86efac; }
+
+    canvas.waveform {
+      width: 100%;
+      height: 82px;
+      display: block;
+      border-radius: 8px;
+      background: #0d1320;
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+      cursor: pointer;
+    }
+
+    audio {
+      width: 100%;
+      height: 38px;
+      border-radius: 8px;
+    }
+
+    .hidden-input { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1><span class="dot"></span> Speech Enhancement Studio</h1>
+        <p>Upload any standard audio file to suppress background noise, garbled distortion, room echo, and clipping.</p>
+      </div>
+      <div class="status-pill" id="serverStatus">
+        <span>API:</span> <strong>Connecting...</strong>
+      </div>
+    </header>
+
+    <!-- Step 1: Upload / Record -->
+    <section class="card">
+      <div class="section-title">
+        <span>1. Input Audio</span>
+        <span id="recordTimer" style="color: var(--danger); display:none;">● Recording 0:00</span>
+      </div>
+
+      <div class="dropzone" id="dropzone">
+        <div class="dropzone-icon">🎙️</div>
+        <h2>Drop your audio file here or click to browse</h2>
+        <p>Standard audio formats are decoded automatically and processed at each model's native sample rate.</p>
+        <div class="format-badges">
+          <span class="badge">WAV</span>
+          <span class="badge">MP3</span>
+          <span class="badge">FLAC</span>
+          <span class="badge">OGG</span>
+          <span class="badge">M4A</span>
+          <span class="badge">AAC</span>
+          <span class="badge">AIFF</span>
+          <span class="badge">OPUS</span>
+          <span class="badge">WEBM</span>
+        </div>
+        <div class="upload-actions">
+          <button type="button" class="btn" id="browseBtn">Choose Audio File</button>
+          <button type="button" class="btn" id="recordBtn">Record Microphone</button>
+        </div>
+        <input
+          type="file"
+          id="fileInput"
+          class="hidden-input"
+          accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.mp4,.aiff,.aif,.caf,.opus,.webm"
+        />
+      </div>
+
+      <div class="selected-file" id="selectedFileBox">
+        <div class="file-meta">
+          <span style="font-size: 1.25rem;">🎵</span>
+          <div>
+            <div class="file-name" id="fileName">—</div>
+            <div class="file-sub" id="fileSub">—</div>
+          </div>
+        </div>
+        <button type="button" class="btn" id="clearFileBtn">Remove</button>
+      </div>
+    </section>
+
+    <!-- Step 2: Strategy Selection -->
+    <section class="card">
+      <div class="section-title">
+        <span>2. Enhancement Model</span>
+        <span style="font-weight:400; text-transform:none; letter-spacing:0;">Pick based on your audio's noise type</span>
+      </div>
+
+      <div class="strategy-grid" id="strategyGrid"></div>
+
+      <div class="run-bar">
+        <div class="progress-wrap" id="progressWrap">
+          <div class="spinner"></div>
+          <span id="progressText">Cleaning audio...</span>
+        </div>
+        <div style="display:flex; gap:10px; margin-left:auto;">
+          <button type="button" class="btn btn-primary" id="enhanceBtn" disabled>
+            Clean &amp; Enhance Audio
+          </button>
+        </div>
+      </div>
+
+      <div class="error-banner" id="errorBanner"></div>
+    </section>
+
+    <!-- Step 3: Side-by-Side Comparison -->
+    <section class="card" id="resultsCard">
+      <div class="section-title">
+        <span>3. Before &amp; After Comparison</span>
+        <a class="btn btn-success" id="downloadBtn" download="enhanced.wav" style="padding:7px 14px; font-size:0.84rem;">
+          ⬇ Download Cleaned WAV
+        </a>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-label">Model Used</div>
+          <div class="stat-val" id="statModel">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Output Sample Rate</div>
+          <div class="stat-val" id="statSr">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Audio Duration</div>
+          <div class="stat-val" id="statDur">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Processing Time</div>
+          <div class="stat-val" id="statTime">—</div>
+        </div>
+      </div>
+
+      <div class="ab-toolbar">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="btn" id="abPlayBtn" style="padding:7px 14px;">▶ Play Synchronized A/B</button>
+          <div class="ab-switch">
+            <button type="button" class="ab-btn" id="abOrigBtn">A · Original</button>
+            <button type="button" class="ab-btn active-clean" id="abCleanBtn">B · Cleaned</button>
+          </div>
+        </div>
+        <span style="font-size:0.8rem; color:var(--muted);">Switch between A and B while playing to compare noise removal live</span>
+      </div>
+
+      <div class="players-grid">
+        <div class="track-box">
+          <div class="track-header">
+            <span class="tag-orig">A · Original Input</span>
+            <span class="file-sub" id="origInfo">Noisy</span>
+          </div>
+          <canvas class="waveform" id="origCanvas"></canvas>
+          <audio id="origAudio" controls></audio>
+        </div>
+
+        <div class="track-box cleaned">
+          <div class="track-header">
+            <span class="tag-clean">B · Enhanced Output</span>
+            <span class="file-sub" id="cleanInfo">Cleaned WAV</span>
+          </div>
+          <canvas class="waveform" id="cleanCanvas"></canvas>
+          <audio id="cleanAudio" controls></audio>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const FALLBACK_STRATEGIES = [
+      {
+        id: "deepfilternet",
+        name: "DeepFilterNet3",
+        badge: "Recommended · 48 kHz",
+        description: "Full-band ERB envelope + complex periodic harmonic deep filtering. Best all-around choice for broadband noise and garbled speech."
+      },
+      {
+        id: "mossformer2",
+        name: "MossFormer2",
+        badge: "Noise + Reverb · 48 kHz",
+        description: "Trained on diverse DNS-Challenge noise and room reverberation, with mask-weighted complex STFT phase refinement."
+      },
+      {
+        id: "generative",
+        name: "Generative Restoration",
+        badge: "Echo & Clipping · 44.1 kHz",
+        description: "Cubic-spline declipping + VoiceFixer neural vocoder to reconstruct clean vocal formants from mic clipping or heavy room echo."
+      },
+      {
+        id: "metricgan",
+        name: "MetricGAN+",
+        badge: "Low SNR · 16 kHz",
+        description: "SpeechBrain MetricGAN+ with -25 dBFS RMS leveling and 5s Hann-crossfaded chunking for consistent low-SNR enhancement."
+      },
+      {
+        id: "wiener",
+        name: "Wiener IMCRA + MMSE-LSA",
+        badge: "Classical DSP · 16 kHz",
+        description: "Zero-ML IMCRA pause-gated noise tracking, Decision-Directed SNR, MMSE-LSA gain, and 3-bin frequency smoothing."
+      }
+    ];
+
+    let selectedFile = null;
+    let selectedStrategy = "deepfilternet";
+    let origObjectUrl = null;
+    let cleanObjectUrl = null;
+    let abMode = "clean";
+    let isAbPlaying = false;
+
+    // Recording state
+    let mediaStream = null;
+    let audioCtxRec = null;
+    let scriptNode = null;
+    let recChunks = [];
+    let recSampleRate = 48000;
+    let recStartTime = 0;
+    let recTimerInterval = null;
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const browseBtn = document.getElementById("browseBtn");
+    const recordBtn = document.getElementById("recordBtn");
+    const recordTimer = document.getElementById("recordTimer");
+    const selectedFileBox = document.getElementById("selectedFileBox");
+    const fileNameEl = document.getElementById("fileName");
+    const fileSubEl = document.getElementById("fileSub");
+    const clearFileBtn = document.getElementById("clearFileBtn");
+    const strategyGrid = document.getElementById("strategyGrid");
+    const enhanceBtn = document.getElementById("enhanceBtn");
+    const progressWrap = document.getElementById("progressWrap");
+    const progressText = document.getElementById("progressText");
+    const errorBanner = document.getElementById("errorBanner");
+    const resultsCard = document.getElementById("resultsCard");
+    const origAudio = document.getElementById("origAudio");
+    const cleanAudio = document.getElementById("cleanAudio");
+    const origCanvas = document.getElementById("origCanvas");
+    const cleanCanvas = document.getElementById("cleanCanvas");
+    const downloadBtn = document.getElementById("downloadBtn");
+    const abPlayBtn = document.getElementById("abPlayBtn");
+    const abOrigBtn = document.getElementById("abOrigBtn");
+    const abCleanBtn = document.getElementById("abCleanBtn");
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / 1048576).toFixed(2) + " MB";
+    }
+
+    function showError(msg) {
+      errorBanner.textContent = msg;
+      errorBanner.classList.add("visible");
+    }
+
+    function hideError() {
+      errorBanner.classList.remove("visible");
+      errorBanner.textContent = "";
+    }
+
+    function renderStrategies(list) {
+      strategyGrid.innerHTML = "";
+      list.forEach((s) => {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "strategy-card" + (s.id === selectedStrategy ? " active" : "");
+        card.dataset.id = s.id;
+        card.innerHTML = `
+          <div class="strategy-head">
+            <span class="strategy-name">${s.name}</span>
+            <span class="strategy-badge">${s.badge}</span>
+          </div>
+          <div class="strategy-desc">${s.description}</div>
+        `;
+        card.addEventListener("click", () => {
+          selectedStrategy = s.id;
+          document.querySelectorAll(".strategy-card").forEach((el) => {
+            el.classList.toggle("active", el.dataset.id === selectedStrategy);
+          });
+        });
+        strategyGrid.appendChild(card);
+      });
+    }
+
+    async function loadServerStatus() {
+      const pill = document.getElementById("serverStatus");
+      try {
+        const res = await fetch("/api/status");
+        if (!res.ok) throw new Error("API unavailable");
+        const data = await res.json();
+        pill.innerHTML = `<span>API:</span> <strong>Online (${data.available_strategies.length} models)</strong>`;
+        renderStrategies(data.strategies || FALLBACK_STRATEGIES);
+      } catch {
+        pill.innerHTML = `<span>API:</span> <strong style="color:var(--warn)">Offline</strong>`;
+        renderStrategies(FALLBACK_STRATEGIES);
+      }
+    }
+
+    function setFile(file) {
+      hideError();
+      selectedFile = file;
+      fileNameEl.textContent = file.name;
+      fileSubEl.textContent = `${formatBytes(file.size)} · ${file.type || "audio"}`;
+      selectedFileBox.classList.add("visible");
+      enhanceBtn.disabled = false;
+
+      if (origObjectUrl) URL.revokeObjectURL(origObjectUrl);
+      origObjectUrl = URL.createObjectURL(file);
+      origAudio.src = origObjectUrl;
+      drawWaveformFromBlob(file, origCanvas, "#f59e0b");
+    }
+
+    clearFileBtn.addEventListener("click", () => {
+      selectedFile = null;
+      fileInput.value = "";
+      selectedFileBox.classList.remove("visible");
+      enhanceBtn.disabled = true;
+      resultsCard.classList.remove("visible");
+      hideError();
+    });
+
+    browseBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      fileInput.click();
+    });
+
+    dropzone.addEventListener("click", (e) => {
+      if (e.target === recordBtn || recordBtn.contains(e.target)) return;
+      fileInput.click();
+    });
+
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) setFile(e.target.files[0]);
+    });
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        setFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    // Built-in Microphone Recorder -> standard PCM WAV (works on all OSes without FFmpeg)
+    function encodeWav(chunks, sampleRate) {
+      const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+      const buffer = new ArrayBuffer(44 + totalLen * 2);
+      const view = new DataView(buffer);
+      const writeStr = (off, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+      };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + totalLen * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, totalLen * 2, true);
+
+      let offset = 44;
+      for (const chunk of chunks) {
+        for (let i = 0; i < chunk.length; i++) {
+          const s = Math.max(-1, Math.min(1, chunk[i]));
+          view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+          offset += 2;
+        }
+      }
+      return new Blob([view], { type: "audio/wav" });
+    }
+
+    recordBtn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (mediaStream) {
+        // Stop recording
+        clearInterval(recTimerInterval);
+        recordTimer.style.display = "none";
+        if (scriptNode) scriptNode.disconnect();
+        if (audioCtxRec) await audioCtxRec.close();
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+        recordBtn.textContent = "Record Microphone";
+        recordBtn.classList.remove("btn-danger");
+
+        const wavBlob = encodeWav(recChunks, recSampleRate);
+        const wavFile = new File([wavBlob], `mic_recording_${Date.now()}.wav`, { type: "audio/wav" });
+        setFile(wavFile);
+        return;
+      }
+
+      try {
+        hideError();
+        mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioCtxRec = new (window.AudioContext || window.webkitAudioContext)();
+        recSampleRate = audioCtxRec.sampleRate;
+        const source = audioCtxRec.createMediaStreamSource(mediaStream);
+        scriptNode = audioCtxRec.createScriptProcessor(4096, 1, 1);
+        recChunks = [];
+        scriptNode.onaudioprocess = (ev) => {
+          recChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+        };
+        source.connect(scriptNode);
+        scriptNode.connect(audioCtxRec.destination);
+
+        recStartTime = Date.now();
+        recordTimer.style.display = "inline";
+        recordTimer.textContent = "● Recording 0:00";
+        recTimerInterval = setInterval(() => {
+          const sec = Math.floor((Date.now() - recStartTime) / 1000);
+          const m = Math.floor(sec / 60);
+          const s = String(sec % 60).padStart(2, "0");
+          recordTimer.textContent = `● Recording ${m}:${s}`;
+        }, 250);
+
+        recordBtn.textContent = "Stop Recording";
+        recordBtn.classList.add("btn-danger");
+      } catch (err) {
+        showError("Microphone access denied or unavailable: " + err.message);
+      }
+    });
+
+    // Waveform visualizer
+    async function drawWaveformFromBlob(blob, canvas, color) {
+      const ctx = canvas.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const width = Math.max(rect.width || 400, 200);
+      const height = Math.max(rect.height || 82, 60);
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, width, height);
+
+      try {
+        const arrBuf = await blob.arrayBuffer();
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const audioBuf = await audioCtx.decodeAudioData(arrBuf.slice(0));
+        const data = audioBuf.getChannelData(0);
+        await audioCtx.close();
+
+        const bars = Math.floor(width / 3);
+        const step = Math.max(1, Math.floor(data.length / bars));
+        const mid = height / 2;
+
+        ctx.fillStyle = color;
+        for (let i = 0; i < bars; i++) {
+          let max = 0;
+          const start = i * step;
+          for (let j = 0; j < step && start + j < data.length; j++) {
+            const v = Math.abs(data[start + j]);
+            if (v > max) max = v;
+          }
+          const barH = Math.max(2, max * (height - 10));
+          ctx.fillRect(i * 3, mid - barH / 2, 2, barH);
+        }
+      } catch {
+        ctx.fillStyle = "#64748b";
+        ctx.font = "12px sans-serif";
+        ctx.fillText("Waveform preview unavailable for this container format", 12, height / 2 + 4);
+      }
+    }
+
+    // Click waveform to seek
+    origCanvas.addEventListener("click", (e) => {
+      if (!origAudio.duration) return;
+      const ratio = e.offsetX / origCanvas.clientWidth;
+      origAudio.currentTime = ratio * origAudio.duration;
+      if (cleanAudio.duration) cleanAudio.currentTime = origAudio.currentTime;
+    });
+
+    cleanCanvas.addEventListener("click", (e) => {
+      if (!cleanAudio.duration) return;
+      const ratio = e.offsetX / cleanCanvas.clientWidth;
+      cleanAudio.currentTime = ratio * cleanAudio.duration;
+      if (origAudio.duration) origAudio.currentTime = cleanAudio.currentTime;
+    });
+
+    // Synchronized A/B live switching
+    function setAbMode(mode) {
+      abMode = mode;
+      abOrigBtn.className = "ab-btn" + (mode === "orig" ? " active-orig" : "");
+      abCleanBtn.className = "ab-btn" + (mode === "clean" ? " active-clean" : "");
+      origAudio.muted = mode !== "orig";
+      cleanAudio.muted = mode !== "clean";
+    }
+
+    abOrigBtn.addEventListener("click", () => setAbMode("orig"));
+    abCleanBtn.addEventListener("click", () => setAbMode("clean"));
+
+    abPlayBtn.addEventListener("click", async () => {
+      if (isAbPlaying) {
+        origAudio.pause();
+        cleanAudio.pause();
+        isAbPlaying = false;
+        abPlayBtn.textContent = "▶ Play Synchronized A/B";
+        return;
+      }
+      const startTime = Math.min(origAudio.currentTime || 0, cleanAudio.duration || 0);
+      origAudio.currentTime = startTime;
+      cleanAudio.currentTime = startTime;
+      setAbMode(abMode);
+      await Promise.all([origAudio.play(), cleanAudio.play()]);
+      isAbPlaying = true;
+      abPlayBtn.textContent = "⏸ Pause A/B";
+    });
+
+    cleanAudio.addEventListener("ended", () => {
+      if (isAbPlaying) {
+        origAudio.pause();
+        isAbPlaying = false;
+        abPlayBtn.textContent = "▶ Play Synchronized A/B";
+      }
+    });
+
+    // Run Enhancement
+    enhanceBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      hideError();
+      enhanceBtn.disabled = true;
+      progressWrap.classList.add("visible");
+
+      const tStart = performance.now();
+      const timer = setInterval(() => {
+        const s = ((performance.now() - tStart) / 1000).toFixed(1);
+        progressText.textContent = `Enhancing with ${selectedStrategy}... (${s}s)`;
+      }, 150);
+
+      try {
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+
+        const res = await fetch(`/enhance?strategy=${encodeURIComponent(selectedStrategy)}`, {
+          method: "POST",
+          body: formData
+        });
+
+        if (!res.ok) {
+          let detail = `HTTP ${res.status}`;
+          try {
+            const errJson = await res.json();
+            detail = errJson.detail || detail;
+          } catch {}
+          throw new Error(detail);
+        }
+
+        const cleanedBlob = await res.blob();
+        const sampleRate = res.headers.get("X-Sample-Rate") || "—";
+        const durationSec = res.headers.get("X-Duration-Sec") || "—";
+        const procMs = res.headers.get("X-Processing-Time-Ms") || ((performance.now() - tStart).toFixed(0));
+
+        if (cleanObjectUrl) URL.revokeObjectURL(cleanObjectUrl);
+        cleanObjectUrl = URL.createObjectURL(cleanedBlob);
+        cleanAudio.src = cleanObjectUrl;
+
+        const stem = selectedFile.name.replace(/\.[^.]+$/, "");
+        downloadBtn.href = cleanObjectUrl;
+        downloadBtn.download = `${stem}_${selectedStrategy}_cleaned.wav`;
+
+        document.getElementById("statModel").textContent = selectedStrategy;
+        document.getElementById("statSr").textContent = sampleRate !== "—" ? `${Number(sampleRate).toLocaleString()} Hz` : "—";
+        document.getElementById("statDur").textContent = durationSec !== "—" ? `${durationSec} s` : "—";
+        document.getElementById("statTime").textContent = `${(Number(procMs) / 1000).toFixed(2)} s`;
+        document.getElementById("cleanInfo").textContent = `${selectedStrategy} · ${Number(sampleRate).toLocaleString()} Hz`;
+
+        resultsCard.classList.add("visible");
+        setAbMode("clean");
+
+        // Re-render both waveforms now that resultsCard is visible
+        await Promise.all([
+          drawWaveformFromBlob(selectedFile, origCanvas, "#f59e0b"),
+          drawWaveformFromBlob(cleanedBlob, cleanCanvas, "#22c55e")
+        ]);
+        resultsCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (err) {
+        showError("Enhancement failed: " + err.message);
+      } finally {
+        clearInterval(timer);
+        progressWrap.classList.remove("visible");
+        enhanceBtn.disabled = false;
+      }
+    });
+
+    loadServerStatus();
+  </script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+# Downloaded pretrained model weights
+pretrained_models/
+
+# Python cache & bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# OS & temporary files
+.DS_Store
+*.log

@@ -1,7 +1,10 @@
+from typing import Optional
 import numpy as np
-from .strategies.base import EnhancementStrategy
-from .preprocessor import load_and_resample
+
 from .postprocessor import normalize_and_clean
+from .preprocessor import load_and_resample
+from .strategies.base import EnhancementStrategy
+
 
 class AudioEnhancementPipeline:
     def __init__(self, strategy: EnhancementStrategy):
@@ -9,12 +12,17 @@ class AudioEnhancementPipeline:
 
     def set_strategy(self, strategy: EnhancementStrategy):
         self.strategy = strategy
-    
-    def enhance_file(self, audio_path: str) -> tuple[np.ndarray, int]:
-        signal, sr = load_and_resample(audio_path)
 
-        enhance_signal = self.strategy.process(signal, sr)
+    def enhance_file(
+        self,
+        audio_path: str,
+        strategy: Optional[EnhancementStrategy] = None,
+    ) -> tuple[np.ndarray, int]:
+        active_strategy = strategy or self.strategy
+        target_sr = getattr(active_strategy, "preferred_sample_rate", 16000) or 16000
 
-        final_signal = normalize_and_clean(enhance_signal)
+        signal, sr = load_and_resample(audio_path, target_sr=target_sr)
+        enhanced_signal = active_strategy.process(signal, sr)
+        final_signal = normalize_and_clean(enhanced_signal)
 
         return final_signal, sr

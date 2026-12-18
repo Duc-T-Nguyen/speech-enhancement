@@ -14,9 +14,13 @@ This document explains the repository structure, the audio enhancement pipeline,
   - `preprocessor.py`: Loads and resamples audio to the target sample rate (default 16 kHz).
   - `postprocessor.py`: Normalization and light cleaning of the enhanced signal.
   - `strategies/`:
-    - `base.py`: `EnhancementStrategy` abstract base class defining the `process()` interface.
-    - `wiener.py`: `WienerStrategy` — a classical STFT-based Wiener filter implementation (fast, deterministic).
-    - `metricgan.py`: `MetricGanStrategy` — learned enhancement using SpeechBrain's `SpectralMaskEnhancement` (higher quality for low SNR, but heavier to load/run).
+    - `base.py`: `EnhancementStrategy` abstract base class defining `preferred_sample_rate` and the `process()` interface.
+    - `device_utils.py`: Cross-platform PyTorch device resolver (`cuda` / `xpu` / `mps` / `cpu`), `-25 dBFS` RMS normalization, and unity-gain Hann-crossfaded chunking utilities.
+    - `wiener.py`: `WienerStrategy` — STFT speech enhancer with two-stage **IMCRA** noise PSD tracking (updates only during speech pauses / low-energy bins), **Ephraim–Malah Decision-Directed** *a priori* SNR, **MMSE-LSA** log-spectral gain, and a **3-bin frequency median + moving-average** gain smoother.
+    - `metricgan.py`: `MetricGanStrategy` — SpeechBrain `MetricGAN+` (16 kHz) upgraded with `-25 dBFS` input RMS normalization + scale restoration, 5 s overlapping chunks with 0.5 s Hann crossfades, and cross-platform CUDA/XPU/MPS/CPU execution.
+    - `deepfilternet.py`: `DeepFilterNetStrategy` — Full-band 48 kHz `DeepFilterNet3` combining ERB-band spectral envelope filtering with complex-valued periodic deep filtering between speech harmonics.
+    - `mossformer2.py`: `MossFormer2Strategy` — Full-band 48 kHz `MossFormer2` (`clearvoice`) trained on diverse DNS-Challenge noise + reverberation, paired with mask-weighted complex STFT phase refinement (plus optional 16 kHz dual-head real/imag `MossFormerGAN_SE_16K`).
+    - `generative.py`: `GenerativeRestorationStrategy` — 44.1 kHz cubic-spline waveform declipping + `VoiceFixer` analysis & TFGAN neural vocoder restoration to reconstruct clean vocal formants from room echo and mic clipping.
 
 - `data/`: Recommended location for example audio files used by `generate_noisy.py` and `evaluate.py`.
 - `pretrained_models/`: Stores downloaded model weights for `MetricGanStrategy` (e.g. `metricgan-plus-voicebank`).
@@ -33,9 +37,9 @@ This document explains the repository structure, the audio enhancement pipeline,
 
 ## API behavior (brief)
 
-- `api/main.py` exposes `POST /enhance` which accepts a file upload and a query param `strategy` with allowed values `wiener` or `metricgan`.
-- The API initializes `WienerStrategy` and `MetricGanStrategy` once at startup, keeps them in `STRATEGIES`, and switches `pipeline.strategy` per request.
-- MetricGAN can be slow to initialize, so startup-time loading is deliberate to avoid repeated per-request overhead.
+- `api/main.py` exposes `POST /enhance` which accepts a file upload and a query param `strategy` with allowed values `wiener`, `metricgan`, `deepfilternet`, `mossformer2`, or `generative`.
+- Each strategy specifies its native `preferred_sample_rate` (16 kHz for `wiener`/`metricgan`, 48 kHz for `deepfilternet`/`mossformer2`, and 44.1 kHz for `generative`), and `AudioEnhancementPipeline` loads and enhances at that native sample rate without global state races across concurrent requests.
+- Heavy 44.1/48 kHz neural models (`deepfilternet`, `mossformer2`, `generative`) lazy-load and cache their weights on first request so server startup stays fast.
 
 ## Notes
 
@@ -70,16 +74,24 @@ Voicebank-DEMAND and scores significantly higher on in-distribution data.
 python3 -m pip install -r requirements.txt
 ```
 
-2. Run the API server (development):
+2. Run the interactive Studio UI & API server:
 
 ```bash
 python3 -m uvicorn api.main:app --reload
 ```
 
-3. Test with `curl` (example):
+3. Open the interactive web interface in your browser at:
 
-```bash
-curl -X POST "http://127.0.0.1:8000/enhance?strategy=wiener" -F "file=@data/noisy_sample.wav" --output enhanced.wav
+```text
+http://127.0.0.1:8000
 ```
 
-Or use the web UI at `http://127.0.0.1:8000/docs` (FastAPI automatic docs).
+Upload any standard audio file (`WAV`, `MP3`, `FLAC`, `OGG`, `M4A`, `AAC`, `AIFF`, `OPUS`, `WEBM`) or record from your microphone, select one of the 5 enhancement models, compare before/after waveforms with live A/B playback, and download the cleaned WAV.
+
+4. Or test the HTTP API directly with `curl`:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/enhance?strategy=deepfilternet" -F "file=@data/noisy_sample.wav" --output enhanced.wav
+```
+
+Swagger API docs are also available at `http://127.0.0.1:8000/docs` and JSON status at `http://127.0.0.1:8000/api/status`.
