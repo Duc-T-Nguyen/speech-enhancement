@@ -252,6 +252,44 @@
       color: var(--muted);
     }
 
+    /* Category Filter Pills */
+    .category-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+
+    .cat-pill {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .cat-pill:hover { border-color: var(--border-hover); color: var(--text); }
+    .cat-pill.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: #7dd3fc;
+    }
+
+    .optional-pill {
+      display: inline-block;
+      margin-top: 6px;
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fcd34d;
+    }
+
     /* Strategy Grid */
     .strategy-grid {
       display: grid;
@@ -310,7 +348,7 @@
       line-height: 1.42;
     }
 
-    /* Action Bar & Progress */
+    /* Action Bar & Live Progress */
     .run-bar {
       display: flex;
       align-items: center;
@@ -324,18 +362,57 @@
 
     .progress-wrap {
       display: none;
-      align-items: center;
-      gap: 10px;
-      color: #7dd3fc;
-      font-size: 0.88rem;
-      font-weight: 500;
+      flex: 1 1 360px;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 260px;
     }
 
-    .progress-wrap.visible { display: inline-flex; }
+    .progress-wrap.visible { display: flex; }
+
+    .progress-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      color: #7dd3fc;
+      font-size: 0.86rem;
+      font-weight: 600;
+    }
+
+    .progress-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .progress-route {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #0284c7, #38bdf8, #22c55e);
+      transition: width 0.25s ease;
+    }
 
     .spinner {
-      width: 18px;
-      height: 18px;
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
       border: 2.5px solid rgba(125, 211, 252, 0.25);
       border-top-color: var(--accent);
       border-radius: 50%;
@@ -541,17 +618,38 @@
     <section class="card">
       <div class="section-title">
         <span>2. Enhancement Model</span>
-        <span style="font-weight:400; text-transform:none; letter-spacing:0;">Pick based on your audio's noise type</span>
+        <span style="font-weight:400; text-transform:none; letter-spacing:0;">Pick by noise type or use Auto-Detect</span>
+      </div>
+
+      <div class="category-bar" id="categoryBar">
+        <button type="button" class="cat-pill active" data-cat="all">All Models</button>
+        <button type="button" class="cat-pill" data-cat="auto">Smart Auto</button>
+        <button type="button" class="cat-pill" data-cat="denoise">Denoise</button>
+        <button type="button" class="cat-pill" data-cat="restore">Restore &amp; Upscale</button>
+        <button type="button" class="cat-pill" data-cat="separate">Voices &amp; Music</button>
+        <button type="button" class="cat-pill" data-cat="preset">2-Stage Presets</button>
       </div>
 
       <div class="strategy-grid" id="strategyGrid"></div>
 
       <div class="run-bar">
         <div class="progress-wrap" id="progressWrap">
-          <div class="spinner"></div>
-          <span id="progressText">Cleaning audio...</span>
+          <div class="progress-top">
+            <span class="progress-label">
+              <span class="spinner"></span>
+              <span id="progressText">Starting...</span>
+            </span>
+            <span id="progressMeta">0% · 0.0s</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+          <div class="progress-route" id="progressRoute"></div>
         </div>
         <div style="display:flex; gap:10px; margin-left:auto;">
+          <button type="button" class="btn btn-danger" id="cancelBtn" style="display:none;">
+            ✕ Cancel
+          </button>
           <button type="button" class="btn btn-primary" id="enhanceBtn" disabled>
             Clean &amp; Enhance Audio
           </button>
@@ -656,8 +754,10 @@
       }
     ];
 
+    let allStrategies = FALLBACK_STRATEGIES;
+    let activeCategory = "all";
     let selectedFile = null;
-    let selectedStrategy = "deepfilternet";
+    let selectedStrategy = "auto";
     let origObjectUrl = null;
     let cleanObjectUrl = null;
     let abMode = "clean";
@@ -713,18 +813,27 @@
     }
 
     function renderStrategies(list) {
+      allStrategies = list;
+      const filtered = activeCategory === "all"
+        ? list
+        : list.filter((s) => (s.category || "denoise") === activeCategory);
+
       strategyGrid.innerHTML = "";
-      list.forEach((s) => {
+      filtered.forEach((s) => {
         const card = document.createElement("button");
         card.type = "button";
         card.className = "strategy-card" + (s.id === selectedStrategy ? " active" : "");
         card.dataset.id = s.id;
+        const optHtml = s.requires_optional
+          ? `<div class="optional-pill">Optional: ${s.requires_optional}</div>`
+          : "";
         card.innerHTML = `
           <div class="strategy-head">
             <span class="strategy-name">${s.name}</span>
             <span class="strategy-badge">${s.badge}</span>
           </div>
           <div class="strategy-desc">${s.description}</div>
+          ${optHtml}
         `;
         card.addEventListener("click", () => {
           selectedStrategy = s.id;
@@ -735,6 +844,16 @@
         strategyGrid.appendChild(card);
       });
     }
+
+    document.querySelectorAll(".cat-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeCategory = btn.dataset.cat;
+        document.querySelectorAll(".cat-pill").forEach((b) => {
+          b.classList.toggle("active", b.dataset.cat === activeCategory);
+        });
+        renderStrategies(allStrategies);
+      });
+    });
 
     async function loadServerStatus() {
       const pill = document.getElementById("serverStatus");
@@ -978,41 +1097,133 @@
       }
     });
 
-    // Run Enhancement
+    // Run Enhancement via async job API (live chunk progress + instant cancel)
+    const cancelBtn = document.getElementById("cancelBtn");
+    const progressMeta = document.getElementById("progressMeta");
+    const progressFill = document.getElementById("progressFill");
+    const progressRoute = document.getElementById("progressRoute");
+    let activeJobId = null;
+    let activePollTimer = null;
+
+    function resetJobUi() {
+      if (activePollTimer) {
+        clearInterval(activePollTimer);
+        activePollTimer = null;
+      }
+      activeJobId = null;
+      progressWrap.classList.remove("visible");
+      cancelBtn.style.display = "none";
+      cancelBtn.disabled = false;
+      cancelBtn.textContent = "✕ Cancel";
+      enhanceBtn.disabled = !selectedFile;
+    }
+
+    cancelBtn.addEventListener("click", async () => {
+      if (!activeJobId) return;
+      cancelBtn.disabled = true;
+      cancelBtn.textContent = "Cancelling...";
+      progressText.textContent = "Cancelling after current chunk...";
+      try {
+        await fetch(`/api/jobs/${encodeURIComponent(activeJobId)}/cancel`, { method: "POST" });
+      } catch {}
+    });
+
     enhanceBtn.addEventListener("click", async () => {
       if (!selectedFile) return;
       hideError();
       enhanceBtn.disabled = true;
       progressWrap.classList.add("visible");
+      progressFill.style.width = "2%";
+      progressText.textContent = `Uploading & initializing ${selectedStrategy}...`;
+      progressMeta.textContent = "0% · 0.0s";
+      progressRoute.textContent = "";
+      cancelBtn.style.display = "inline-flex";
+      cancelBtn.disabled = false;
+      cancelBtn.textContent = "✕ Cancel";
 
       const tStart = performance.now();
-      const timer = setInterval(() => {
-        const s = ((performance.now() - tStart) / 1000).toFixed(1);
-        progressText.textContent = `Enhancing with ${selectedStrategy}... (${s}s)`;
-      }, 150);
 
       try {
         const formData = new FormData();
         formData.append("file", selectedFile);
 
-        const res = await fetch(`/enhance?strategy=${encodeURIComponent(selectedStrategy)}`, {
+        const startRes = await fetch(`/api/jobs?strategy=${encodeURIComponent(selectedStrategy)}`, {
           method: "POST",
           body: formData
         });
 
-        if (!res.ok) {
-          let detail = `HTTP ${res.status}`;
+        if (!startRes.ok) {
+          let detail = `HTTP ${startRes.status}`;
           try {
-            const errJson = await res.json();
+            const errJson = await startRes.json();
             detail = errJson.detail || detail;
           } catch {}
           throw new Error(detail);
         }
 
+        const initialJob = await startRes.json();
+        activeJobId = initialJob.job_id;
+
+        const finalJob = await new Promise((resolve, reject) => {
+          const poll = async () => {
+            if (!activeJobId) return;
+            try {
+              const sRes = await fetch(`/api/jobs/${encodeURIComponent(activeJobId)}`);
+              if (!sRes.ok) throw new Error(`Status check failed (HTTP ${sRes.status})`);
+              const job = await sRes.json();
+
+              const elapsedSec = ((job.elapsed_ms || (performance.now() - tStart)) / 1000).toFixed(1);
+              const pct = Math.max(2, Math.min(100, Number(job.percent || 0)));
+              progressFill.style.width = `${pct}%`;
+              progressText.textContent = job.message || "Processing...";
+              progressMeta.textContent = `${Math.round(job.percent || 0)}% · ${elapsedSec}s`;
+
+              if (job.routed_strategy && (job.strategy === "auto" || job.routed_reason)) {
+                progressRoute.textContent = job.routed_reason
+                  ? `Model: ${job.routed_strategy} — ${job.routed_reason}`
+                  : `Model: ${job.routed_strategy}`;
+              }
+
+              if (job.status === "done") {
+                clearInterval(activePollTimer);
+                activePollTimer = null;
+                resolve(job);
+              } else if (job.status === "cancelled") {
+                clearInterval(activePollTimer);
+                activePollTimer = null;
+                resolve(job);
+              } else if (job.status === "error") {
+                clearInterval(activePollTimer);
+                activePollTimer = null;
+                reject(new Error(job.error || "Enhancement error"));
+              }
+            } catch (err) {
+              clearInterval(activePollTimer);
+              activePollTimer = null;
+              reject(err);
+            }
+          };
+
+          poll();
+          activePollTimer = setInterval(poll, 250);
+        });
+
+        if (finalJob.status === "cancelled") {
+          showError("Enhancement cancelled.");
+          return;
+        }
+
+        const res = await fetch(`/api/jobs/${encodeURIComponent(finalJob.job_id)}/result`);
+        if (!res.ok) {
+          throw new Error(`Failed to fetch result (HTTP ${res.status})`);
+        }
+
         const cleanedBlob = await res.blob();
-        const sampleRate = res.headers.get("X-Sample-Rate") || "—";
-        const durationSec = res.headers.get("X-Duration-Sec") || "—";
-        const procMs = res.headers.get("X-Processing-Time-Ms") || ((performance.now() - tStart).toFixed(0));
+        const sampleRate = res.headers.get("X-Sample-Rate") || String(finalJob.sample_rate || "—");
+        const durationSec = res.headers.get("X-Duration-Sec") || String(finalJob.duration_sec || "—");
+        const routedStrategy = res.headers.get("X-Routed-Strategy") || finalJob.routed_strategy || selectedStrategy;
+        const routedReason = res.headers.get("X-Routed-Reason") || finalJob.routed_reason || "";
+        const procMs = res.headers.get("X-Processing-Time-Ms") || String(finalJob.elapsed_ms || ((performance.now() - tStart).toFixed(0)));
 
         if (cleanObjectUrl) URL.revokeObjectURL(cleanObjectUrl);
         cleanObjectUrl = URL.createObjectURL(cleanedBlob);
@@ -1020,18 +1231,20 @@
 
         const stem = selectedFile.name.replace(/\.[^.]+$/, "");
         downloadBtn.href = cleanObjectUrl;
-        downloadBtn.download = `${stem}_${selectedStrategy}_cleaned.wav`;
+        downloadBtn.download = `${stem}_${routedStrategy}_cleaned.wav`;
 
-        document.getElementById("statModel").textContent = selectedStrategy;
+        document.getElementById("statModel").textContent =
+          selectedStrategy === "auto" ? `auto → ${routedStrategy}` : routedStrategy;
         document.getElementById("statSr").textContent = sampleRate !== "—" ? `${Number(sampleRate).toLocaleString()} Hz` : "—";
         document.getElementById("statDur").textContent = durationSec !== "—" ? `${durationSec} s` : "—";
         document.getElementById("statTime").textContent = `${(Number(procMs) / 1000).toFixed(2)} s`;
-        document.getElementById("cleanInfo").textContent = `${selectedStrategy} · ${Number(sampleRate).toLocaleString()} Hz`;
+        document.getElementById("cleanInfo").textContent = routedReason
+          ? `${routedStrategy} · ${routedReason}`
+          : `${routedStrategy} · ${Number(sampleRate).toLocaleString()} Hz`;
 
         resultsCard.classList.add("visible");
         setAbMode("clean");
 
-        // Re-render both waveforms now that resultsCard is visible
         await Promise.all([
           drawWaveformFromBlob(selectedFile, origCanvas, "#f59e0b"),
           drawWaveformFromBlob(cleanedBlob, cleanCanvas, "#22c55e")
@@ -1040,9 +1253,7 @@
       } catch (err) {
         showError("Enhancement failed: " + err.message);
       } finally {
-        clearInterval(timer);
-        progressWrap.classList.remove("visible");
-        enhanceBtn.disabled = false;
+        resetJobUi();
       }
     });
 

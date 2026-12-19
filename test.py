@@ -8,9 +8,17 @@ import numpy as np
 from pesq import pesq
 from pystoi import stoi
 
-from api.main import STRATEGIES, app
+from api.main import STRATEGIES, app, registry
 from core.pipeline import AudioEnhancementPipeline
+from core.strategies.base import EnhancementStrategy
+from core.strategies.clearvoice_models import (
+    FRCRNStrategy,
+    SpeechSeparationStrategy,
+    SuperResolutionStrategy,
+)
+from core.strategies.composite import AutoRouterStrategy, ChainedStrategy
 from core.strategies.deepfilternet import DeepFilterNetStrategy
+from core.strategies.demucs_vocals import DemucsVocalStrategy
 from core.strategies.device_utils import (
     process_in_chunks,
     resolve_torch_device,
@@ -184,6 +192,105 @@ class TestNeuralStrategiesEndToEnd(unittest.TestCase):
             )
 
 
+class _DummyResampleStage(EnhancementStrategy):
+    def __init__(self, preferred_sr: int, scale: float):
+        self.preferred_sample_rate = preferred_sr
+        self.scale = scale
+        self.seen_srs = []
+
+    def process(self, audio_signal: np.ndarray, sample_rate: int) -> np.ndarray:
+        self.seen_srs.append(sample_rate)
+        return (audio_signal * self.scale).astype(np.float32)
+
+
+class TestRegistryCompositeAndAutoRouter(unittest.TestCase):
+    def test_registry_contains_all_models_and_presets(self):
+        expected = {
+            "auto",
+            "deepfilternet",
+            "mossformer2",
+            "frcrn",
+            "mossformergan",
+            "metricgan",
+            "wiener",
+            "generative",
+            "super_resolution",
+            "speech_separation",
+            "music_removal",
+            "phone_restoration",
+            "crowd_cleanup",
+            "music_and_noise",
+        }
+        self.assertTrue(expected.issubset(set(registry.list_ids())))
+        self.assertIsInstance(registry.get("frcrn"), FRCRNStrategy)
+        self.assertIsInstance(registry.get("super_resolution"), SuperResolutionStrategy)
+        self.assertIsInstance(registry.get("speech_separation"), SpeechSeparationStrategy)
+        self.assertIsInstance(registry.get("music_removal"), DemucsVocalStrategy)
+        self.assertIsInstance(registry.get("phone_restoration"), ChainedStrategy)
+        self.assertIsInstance(registry.get("auto"), AutoRouterStrategy)
+
+    def test_chained_strategy_multi_rate_resampling(self):
+        stage_16k = _DummyResampleStage(16000, 0.5)
+        stage_48k = _DummyResampleStage(48000, 2.0)
+        chain = ChainedStrategy([stage_16k, stage_48k])
+        self.assertEqual(chain.preferred_sample_rate, 48000)
+
+        t = np.linspace(0, 0.5, 24000, endpoint=False, dtype=np.float32)
+        sig = (0.4 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)
+        out = chain.process(sig, 48000)
+
+        self.assertEqual(stage_16k.seen_srs, [16000])
+        self.assertEqual(stage_48k.seen_srs, [48000])
+        self.assertEqual(len(out), len(sig))
+        self.assertTrue(np.all(np.isfinite(out)))
+
+    def test_auto_router_triage_decisions(self):
+        dummy_targets = {
+            "generative": _DummyResampleStage(44100, 1.0),
+            "phone_restoration": _DummyResampleStage(48000, 1.0),
+            "mossformer2": _DummyResampleStage(48000, 1.0),
+            "deepfilternet": _DummyResampleStage(48000, 1.0),
+        }
+        router = AutoRouterStrategy(dummy_targets)
+        sr = 16000
+        t = np.linspace(0, 1.0, sr, endpoint=False, dtype=np.float32)
+
+        # 1. Hard-clipped signal (any duration) -> routes to 'generative' for best declipping/clarity
+        clipped = np.clip(1.6 * np.sin(2 * np.pi * 300 * t), -1.0, 1.0).astype(np.float32)
+        chosen, _ = router.select_strategy_id(clipped, sr)
+        self.assertEqual(chosen, "generative")
+
+        # 2. Narrowband/muffled signal (< 0.004 upper-band energy) -> routes to 'phone_restoration'
+        narrowband = (
+            0.3 * np.sin(2 * np.pi * 500 * t) + 0.2 * np.sin(2 * np.pi * 1200 * t)
+        ).astype(np.float32)
+        chosen, _ = router.select_strategy_id(narrowband, sr)
+        self.assertEqual(chosen, "phone_restoration")
+
+        # 3. Fullband broadband noisy signal -> routes to 'deepfilternet'
+        rng = np.random.default_rng(7)
+        broadband = (0.2 * np.sin(2 * np.pi * 600 * t) + 0.08 * rng.standard_normal(sr)).astype(
+            np.float32
+        )
+        chosen, _ = router.select_strategy_id(broadband, sr)
+        self.assertEqual(chosen, "deepfilternet")
+
+        # 4. Verify phone_restoration Stage 1 is MossFormer2 and SR retains 12s hybrid chunks
+        phone_chain = registry.get("phone_restoration")
+        self.assertIsInstance(phone_chain.stages[0], MossFormer2Strategy)
+        self.assertIsInstance(phone_chain.stages[1], SuperResolutionStrategy)
+        self.assertGreaterEqual(phone_chain.stages[1].chunk_duration_sec, 10.0)
+
+    def test_speech_separation_foreground_speaker_selection(self):
+        sr = 16000
+        t = np.linspace(0, 1.0, sr, endpoint=False, dtype=np.float32)
+        quiet_bg = (0.04 * np.sin(2 * np.pi * 300 * t)).astype(np.float32)
+        loud_fg = (0.35 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+        tracks = np.stack([quiet_bg, loud_fg], axis=0)
+        selected = SpeechSeparationStrategy._select_foreground_speaker(tracks, None)
+        np.testing.assert_allclose(selected, loud_fg)
+
+
 class TestGenerativeDeclipAndApiRegistry(unittest.IsolatedAsyncioTestCase):
     def test_cubic_spline_declipper_reduces_flat_tops(self):
         sr = 44100
@@ -204,9 +311,10 @@ class TestGenerativeDeclipAndApiRegistry(unittest.IsolatedAsyncioTestCase):
         self.assertLess(err_repaired, err_clipped)
 
     async def test_api_registry_and_endpoints(self):
-        self.assertEqual(
-            set(STRATEGIES.keys()),
-            {"wiener", "metricgan", "deepfilternet", "mossformer2", "generative"},
+        self.assertTrue(
+            {"auto", "wiener", "metricgan", "deepfilternet", "mossformer2", "generative"}.issubset(
+                set(STRATEGIES.keys())
+            )
         )
         self.assertIsInstance(STRATEGIES["deepfilternet"], DeepFilterNetStrategy)
         self.assertIsInstance(STRATEGIES["mossformer2"], MossFormer2Strategy)
@@ -220,16 +328,22 @@ class TestGenerativeDeclipAndApiRegistry(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(ui_resp.status_code, 200)
             self.assertIn("text/html", ui_resp.headers.get("content-type", ""))
             self.assertIn("Speech Enhancement Studio", ui_resp.text)
+            self.assertIn("2-Stage Presets", ui_resp.text)
+            self.assertIn("cancelBtn", ui_resp.text)
+            self.assertIn("/api/jobs", ui_resp.text)
 
             status_resp = await client.get("/api/status")
             self.assertEqual(status_resp.status_code, 200)
             status_json = status_resp.json()
-            self.assertEqual(
-                set(status_json["available_strategies"]),
-                {"wiener", "metricgan", "deepfilternet", "mossformer2", "generative"},
-            )
+            self.assertEqual(set(status_json["available_strategies"]), set(registry.list_ids()))
             for ext in (".wav", ".mp3", ".flac", ".ogg", ".m4a"):
                 self.assertIn(ext, status_json["supported_formats"])
+
+            bad_strat = await client.post(
+                "/enhance?strategy=does_not_exist",
+                files={"file": ("sample.wav", b"RIFF", "audio/wav")},
+            )
+            self.assertEqual(bad_strat.status_code, 400)
 
             bad_resp = await client.post(
                 "/enhance?strategy=wiener",
@@ -260,6 +374,56 @@ class TestGenerativeDeclipAndApiRegistry(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(resp.headers.get("X-Strategy"), "wiener")
                     self.assertEqual(resp.headers.get("X-Sample-Rate"), "16000")
                     self.assertGreater(len(resp.content), 1000)
+
+                # Test async job progress lifecycle: start -> poll -> result
+                import asyncio
+
+                buf = io.BytesIO()
+                sf.write(buf, short_wav, sr, format="WAV")
+                wav_bytes = buf.getvalue()
+
+                start_resp = await client.post(
+                    "/api/jobs?strategy=wiener",
+                    files={"file": ("job_sample.wav", wav_bytes, "audio/wav")},
+                )
+                self.assertEqual(start_resp.status_code, 200)
+                job_id = start_resp.json()["job_id"]
+
+                job_state = None
+                for _ in range(80):
+                    s_resp = await client.get(f"/api/jobs/{job_id}")
+                    self.assertEqual(s_resp.status_code, 200)
+                    job_state = s_resp.json()
+                    if job_state["status"] in ("done", "error", "cancelled"):
+                        break
+                    await asyncio.sleep(0.05)
+
+                self.assertEqual(job_state["status"], "done")
+                self.assertEqual(job_state["percent"], 100.0)
+                res_resp = await client.get(f"/api/jobs/{job_id}/result")
+                self.assertEqual(res_resp.status_code, 200)
+                self.assertEqual(res_resp.headers.get("X-Strategy"), "wiener")
+                self.assertGreater(len(res_resp.content), 1000)
+
+                # Test cooperative cancellation inside process_in_chunks
+                from core.progress import JobCancelledError, JobProgress, progress_context
+
+                cancel_job = JobProgress(job_id="cancel-test", strategy="wiener")
+                chunks_seen = 0
+
+                def cancelling_fn(chunk: np.ndarray) -> np.ndarray:
+                    nonlocal chunks_seen
+                    chunks_seen += 1
+                    cancel_job.request_cancel()
+                    return chunk
+
+                long_sig = np.zeros(16000 * 15, dtype=np.float32)
+                with self.assertRaises(JobCancelledError):
+                    with progress_context(cancel_job):
+                        process_in_chunks(
+                            long_sig, 16000, cancelling_fn, chunk_duration_sec=5.0, overlap_duration_sec=0.5
+                        )
+                self.assertEqual(chunks_seen, 1)
 
 
 if __name__ == "__main__":

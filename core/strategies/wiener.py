@@ -3,6 +3,8 @@ from scipy.ndimage import median_filter, uniform_filter1d
 from scipy.signal import istft, stft
 from scipy.special import exp1
 
+from core.progress import check_cancelled, report_chunk
+
 from .base import EnhancementStrategy
 
 
@@ -137,8 +139,12 @@ class WienerStrategy(EnhancementStrategy):
         prev_clean_psd = np.zeros(num_bins, dtype=np.float64)
 
         gain_matrix = np.empty_like(psd)
+        report_step = max(num_frames // 20, 1)
 
         for frame_idx in range(num_frames):
+            if frame_idx % report_step == 0:
+                check_cancelled()
+                report_chunk(frame_idx, num_frames)
             y_psd = psd[:, frame_idx]
 
             # --- Stage 1: IMCRA rough speech-absence detection ---
