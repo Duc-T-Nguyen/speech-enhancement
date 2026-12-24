@@ -1,0 +1,9 @@
+# Optional evaluation and test dependencies (not required for runtime inference)
+#
+# IMPORTANT LICENSING NOTICE:
+# `pesq` (ludlows/PESQ) embeds ITU-T P.862 reference C code whose terms restrict
+# external commercial use without a commercial PESQ license from OPTICOM GmbH or
+# Psytechnics Ltd. Do not include `pesq` in commercial deployments unless licensed.
+pesq>=0.0.4
+pystoi>=0.4.1
+httpx>=0.27.0

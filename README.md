@@ -10,17 +10,22 @@ This document explains the repository structure, the audio enhancement pipeline,
 - `requirements.txt`: Python dependencies required to run the project.
 
 - `core/`
-  - `pipeline.py`: The central `AudioEnhancementPipeline` class that wires preprocessor -> strategy -> postprocessor.
-  - `preprocessor.py`: Loads and resamples audio to the target sample rate (default 16 kHz).
-  - `postprocessor.py`: Normalization and light cleaning of the enhanced signal.
+  - `pipeline.py`: Central `AudioEnhancementPipeline` wiring preprocessor → strategy → postprocessor at each strategy's native sample rate.
+  - `preprocessor.py`: Loads and resamples standard audio formats (`WAV`, `MP3`, `FLAC`, `OGG`, `M4A`, `AAC`, `MP4`, `AIFF`, `CAF`, `OPUS`, `WEBM`) via `librosa`/`soundfile` with `ffmpeg`/`afconvert` fallback.
+  - `postprocessor.py`: Peak-safe output normalization.
+  - `progress.py`: Thread-safe `JobProgress` state and cooperative chunk-boundary cancellation.
   - `strategies/`:
-    - `base.py`: `EnhancementStrategy` abstract base class defining `preferred_sample_rate` and the `process()` interface.
-    - `device_utils.py`: Cross-platform PyTorch device resolver (`cuda` / `xpu` / `mps` / `cpu`), `-25 dBFS` RMS normalization, and unity-gain Hann-crossfaded chunking utilities.
-    - `wiener.py`: `WienerStrategy` — STFT speech enhancer with two-stage **IMCRA** noise PSD tracking (updates only during speech pauses / low-energy bins), **Ephraim–Malah Decision-Directed** *a priori* SNR, **MMSE-LSA** log-spectral gain, and a **3-bin frequency median + moving-average** gain smoother.
-    - `metricgan.py`: `MetricGanStrategy` — SpeechBrain `MetricGAN+` (16 kHz) upgraded with `-25 dBFS` input RMS normalization + scale restoration, 5 s overlapping chunks with 0.5 s Hann crossfades, and cross-platform CUDA/XPU/MPS/CPU execution.
-    - `deepfilternet.py`: `DeepFilterNetStrategy` — Full-band 48 kHz `DeepFilterNet3` combining ERB-band spectral envelope filtering with complex-valued periodic deep filtering between speech harmonics.
-    - `mossformer2.py`: `MossFormer2Strategy` — Full-band 48 kHz `MossFormer2` (`clearvoice`) trained on diverse DNS-Challenge noise + reverberation, paired with mask-weighted complex STFT phase refinement (plus optional 16 kHz dual-head real/imag `MossFormerGAN_SE_16K`).
-    - `generative.py`: `GenerativeRestorationStrategy` — 44.1 kHz cubic-spline waveform declipping + `VoiceFixer` analysis & TFGAN neural vocoder restoration to reconstruct clean vocal formants from room echo and mic clipping.
+    - `base.py`: `EnhancementStrategy` base class and `StrategyInfo` metadata dataclass.
+    - `registry.py`: Centralized `StrategyRegistry` auto-wiring all single models, multi-stage presets, and the auto-router into the API and UI.
+    - `composite.py`: `ChainedStrategy` (multi-stage resampling chains) and `AutoRouterStrategy` (automatic audio triage).
+    - `device_utils.py`: Cross-platform PyTorch device resolver (`cuda` / `xpu` / `mps` / `cpu`), `-25 dBFS` RMS normalization, and unity-gain Hann-crossfaded chunking.
+    - `wiener.py`: `WienerStrategy` — STFT enhancer with two-stage **IMCRA** noise tracking, **Ephraim–Malah Decision-Directed** *a priori* SNR, **MMSE-LSA** gain, and 3-bin frequency gain smoothing.
+    - `metricgan.py`: `MetricGanStrategy` — 16 kHz SpeechBrain `MetricGAN+` with `-25 dBFS` RMS leveling, 5 s Hann-crossfaded chunks, and cross-platform accelerator support.
+    - `deepfilternet.py`: `DeepFilterNetStrategy` — Full-band 48 kHz `DeepFilterNet3` (ERB envelope + complex periodic harmonic deep filtering).
+    - `mossformer2.py`: `MossFormer2Strategy` — 48 kHz `MossFormer2_SE_48K` (DNS-Challenge noise + reverb with complex phase refinement) and 16 kHz `MossFormerGAN_SE_16K`.
+    - `clearvoice_models.py`: `FRCRNStrategy` (16 kHz transients), `SuperResolutionStrategy` (48 kHz `MossFormer2_SR_48K` with hybrid MPS/CPU placement), and `SpeechSeparationStrategy` (16 kHz `MossFormer2_SS_16K` foreground voice isolation).
+    - `generative.py`: `GenerativeRestorationStrategy` — 44.1 kHz cubic-spline declipping + `VoiceFixer` neural vocoder restoration for mic clipping and room echo.
+    - `demucs_vocals.py`: Optional `DemucsVocalStrategy` (`htdemucs`, install `demucs` to strip loud background music).
 
 - `data/`: Recommended location for example audio files used by `generate_noisy.py` and `evaluate.py`.
 - `pretrained_models/`: Stores downloaded model weights for `MetricGanStrategy` (e.g. `metricgan-plus-voicebank`).
@@ -95,3 +100,33 @@ curl -X POST "http://127.0.0.1:8000/enhance?strategy=deepfilternet" -F "file=@da
 ```
 
 Swagger API docs are also available at `http://127.0.0.1:8000/docs` and JSON status at `http://127.0.0.1:8000/api/status`.
+
+For offline objective evaluation (`evaluate.py`) and the test suite (`test.py`), install the optional evaluation dependencies (note the `pesq` licensing notice below):
+
+```bash
+python3 -m pip install -r requirements-eval.txt
+```
+
+## Licensing & Third-Party Attributions
+
+- **Project License:** This repository's original source code is licensed under the **[Apache License 2.0](LICENSE)** (`Copyright 2026 Duc Nguyen`).
+- **Attribution Notices:** See **[NOTICE](NOTICE)** and **[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)** for the full list of upstream toolkits, pretrained model weight licenses, and required attributions:
+  - **DeepFilterNet3** — Dual-licensed `MIT` / `Apache-2.0`
+  - **ClearerVoice-Studio (`MossFormer2_SE_48K`, `MossFormerGAN_SE_16K`, `MossFormer2_SR_48K`, `MossFormer2_SS_16K`, `FRCRN_SE_16K`)** — `Apache-2.0`
+  - **SpeechBrain & `metricgan-plus-voicebank`** — `Apache-2.0`
+  - **VoiceFixer** — `MIT` (code) and **`CC BY 4.0`** (pretrained model weights; attribute Haohe Liu et al.)
+  - **Demucs** *(optional)* — `MIT`
+- **Important Notice on `pesq` (`requirements-eval.txt`):** The `pesq` Python wrapper is MIT-licensed, but bundles ITU-T P.862 reference C code that restricts external commercial use without a commercial PESQ license from OPTICOM GmbH or Psytechnics Ltd. `pesq` is **only** used in `evaluate.py` and `test.py` and is not imported by the runtime API or enhancement pipeline.
+
+## Responsible Use, Limitations & Deployment Safety
+
+To use and deploy this project responsibly:
+
+1. **Not for Forensic, Legal, Evidentiary, Medical, or Safety-Critical Use:**
+   Neural speech enhancement and generative restoration models—especially neural vocoders such as **VoiceFixer (`generative`)** and **Speech Super-Resolution (`super_resolution`)**—reconstruct missing frequency bands and formants probabilistically. They may alter speaker timbre or mis-reconstruct heavily degraded words. Enhanced outputs must **never** be presented as unaltered primary evidence in legal, law-enforcement, journalistic verification, medical, or safety-critical workflows.
+2. **Recording Consent & Privacy:**
+   Ensure you have the legal right and informed consent of all recorded speakers before capturing audio (including via the browser microphone recorder) or uploading third-party voice recordings, in compliance with applicable recording-consent and privacy laws. Do not use this tool for covert surveillance or unauthorized voice harvesting.
+3. **Local Processing & Public Deployment Hardening:**
+   By default, the server processes audio locally and deletes temporary input/output files after completion. Before exposing this API on a public network or multi-tenant server, you are responsible for adding authentication, HTTPS/TLS, maximum file-size and duration limits, rate limiting, and proper request logging/retention policies.
+4. **No Warranty:**
+   Per the Apache License 2.0, this software is provided **"AS IS"** without warranties of any kind; users are solely responsible for validating outputs and complying with applicable laws and upstream model licenses.

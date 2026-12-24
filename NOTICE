@@ -1,0 +1,48 @@
+Speech Enhancement Studio
+Copyright 2026 Duc Nguyen
+
+This product includes software developed by Duc Nguyen and integrates
+third-party open-source libraries and pretrained speech enhancement models.
+Each third-party component and pretrained model checkpoint remains subject to
+its respective license terms (detailed in THIRD_PARTY_LICENSES.md):
+
+1. SpeechBrain & MetricGAN+ (speechbrain/metricgan-plus-voicebank)
+   - Copyright SpeechBrain Contributors
+   - Licensed under the Apache License, Version 2.0
+   - https://github.com/speechbrain/speechbrain
+
+2. ClearerVoice-Studio (clearvoice) & Pretrained Models
+   (MossFormer2_SE_48K, MossFormerGAN_SE_16K, MossFormer2_SR_48K,
+    MossFormer2_SS_16K, FRCRN_SE_16K)
+   - Copyright Alibaba Inc. / Alibaba Speech Lab (Shengkui Zhao, Zexu Pan, et al.)
+   - Licensed under the Apache License, Version 2.0
+   - https://github.com/modelscope/ClearerVoice-Studio
+
+3. DeepFilterNet / DeepFilterNet3 (deepfilternet, deepfilterlib)
+   - Copyright Hendrik Schroeter et al.
+   - Dual-licensed under MIT OR Apache-2.0
+   - https://github.com/Rikorose/DeepFilterNet
+
+4. VoiceFixer (voicefixer) & Pretrained Checkpoints
+   - Copyright Haohe Liu et al. ("VoiceFixer: Toward General Speech Restoration
+     with Neural Vocoder", 2021)
+   - Code licensed under the MIT License
+   - Pretrained model weights (vf.ckpt, model.ckpt-1490000_trimed.pt) licensed
+     under Creative Commons Attribution 4.0 International (CC BY 4.0)
+   - https://github.com/haoheliu/voicefixer
+
+5. Demucs v4 (optional vocal separation backend)
+   - Copyright Meta Platforms, Inc. and affiliates
+   - Licensed under the MIT License
+   - https://github.com/facebookresearch/demucs
+
+6. Classical DSP Algorithm References (core/strategies/wiener.py)
+   - IMCRA noise estimation: I. Cohen, IEEE Trans. SAP, 2003
+   - Decision-Directed a priori SNR & MMSE-LSA gain: Y. Ephraim & D. Malah,
+     IEEE Trans. ASSP, 1984/1985
+
+7. Evaluation-Only Metric Notice — PESQ (evaluate.py, test.py)
+   - The `pesq` Python wrapper is MIT-licensed, but bundles ITU-T P.862
+     reference C code whose terms restrict external commercial use without a
+     separate PESQ commercial license from OPTICOM GmbH or Psytechnics Ltd.
+   - `pesq` is NOT imported or required by the runtime API or enhancement pipeline.
