@@ -41,7 +41,12 @@ its respective license terms (detailed in THIRD_PARTY_LICENSES.md):
    - Decision-Directed a priori SNR & MMSE-LSA gain: Y. Ephraim & D. Malah,
      IEEE Trans. ASSP, 1984/1985
 
-7. Evaluation-Only Metric Notice — PESQ (evaluate.py, test.py)
+7. Example Audio Samples (data/)
+   - Sample audio clips sourced from the VoiceBank-DEMAND dataset
+     (Cassia Valentini-Botinhao et al., University of Edinburgh DataShare, 2016;
+     https://datashare.ed.ac.uk/handle/10283/2791), licensed under CC BY 4.0.
+
+8. Evaluation-Only Metric Notice — PESQ (evaluate.py, test.py)
    - The `pesq` Python wrapper is MIT-licensed, but bundles ITU-T P.862
      reference C code whose terms restrict external commercial use without a
      separate PESQ commercial license from OPTICOM GmbH or Psytechnics Ltd.

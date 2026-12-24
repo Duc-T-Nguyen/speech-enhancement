@@ -26,8 +26,10 @@ Because this tool downloads and orchestrates third-party libraries and pretraine
 | Package | License | Usage in Project |
 | :--- | :--- | :--- |
 | `fastapi` | MIT | HTTP API server (`api/main.py`) |
+| `starlette` | BSD-3-Clause | Background cleanup tasks & worker threadpool (`api/main.py`) |
 | `uvicorn` | BSD-3-Clause | ASGI server |
 | `python-multipart` | Apache-2.0 | Audio file upload parsing |
+| `huggingface_hub` | Apache-2.0 | Model checkpoint downloads (`clearvoice`, `voicefixer` CDN fallback) |
 | `numpy` | BSD-3-Clause | Signal arrays & math |
 | `scipy` | BSD-3-Clause | STFT/ISTFT, MMSE-LSA `exp1`, frequency filters, cubic declipping |
 | `librosa` | ISC | Audio loading & resampling |
@@ -53,6 +55,6 @@ Because this tool downloads and orchestrates third-party libraries and pretraine
 
 ---
 
-## 4. Datasets Referenced for Benchmarking
+## 4. Sample Audio & Datasets
 
-* **VoiceBank-DEMAND** (referenced in `README.md` for optional offline evaluation): Licensed under **CC BY 4.0** by the University of Edinburgh DataShare (<https://datashare.ed.ac.uk/handle/10283/2791>). Not bundled in this repository.
+* **VoiceBank-DEMAND** (University of Edinburgh DataShare, Cassia Valentini-Botinhao et al., 2016, <https://datashare.ed.ac.uk/handle/10283/2791>): Licensed under **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)**. Referenced in `README.md` for benchmarking and used for example sample audio in `data/` (`clean_sample.wav`, `noisy_sample.wav`, and derived `enhanced_audio.wav`).
